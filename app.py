@@ -14,7 +14,7 @@ LOGO_URL = "https://i.ibb.co.com/jvMsmG76/logo-blii.png"
 
 col_title, col_logo = st.columns([10, 1])
 with col_title:
-    st.title("💰 Dashboard Monitoring Pembayaran Vendor")
+    st.title("💰 MONITORING PEMBAYARAN VENDOR")
 with col_logo:
     try:
         response = requests.get(LOGO_URL)
