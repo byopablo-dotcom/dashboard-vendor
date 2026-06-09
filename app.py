@@ -55,8 +55,8 @@ df.columns = [
     "Diterima Kantor Pusat/Kanwil",
     "Total Pembayaran",
     "Sisa Terbayar",
-    "TOP Internal",
-    "Keterangan Posisi"
+    "Keterangan Posisi",   # ← Dulu TOP Internal (isinya seperti SPP Menunggu...)
+    "TOP Internal"         # ← Dulu Keterangan Posisi
 ]
 
 # ========== FUNGSI ==========
@@ -130,8 +130,8 @@ kolom_tampil = [
     "Diterima Kantor Pusat/Kanwil",
     "Total Pembayaran",
     "Sisa Terbayar",
-    "TOP Internal",
-    "Keterangan Posisi"
+    "Keterangan Posisi",   # ← Menampilkan SPP Menunggu dll
+    "TOP Internal"         # ← Menampilkan data yang sebelumnya
 ]
 st.dataframe(df_filter[kolom_tampil], use_container_width=True)
 
