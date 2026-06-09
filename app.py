@@ -6,125 +6,172 @@ import re
 
 st.set_page_config(page_title="Monitoring Vendor", page_icon="💰", layout="wide")
 
+# ========== AUTO REFRESH SETIAP 5 MENIT (300 DETIK) ==========
+st.markdown("""
+    <meta http-equiv="refresh" content="300">
+""", unsafe_allow_html=True)
+
 st.title("💰 Dashboard Monitoring Pembayaran Vendor")
 
-# URL Google Sheet Anda
-SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQuqg7vbOY6JE_kW1gxXMAan5RPzUP-ePrTNlfYjFb-8CW7G-I4b3HZjT7fFDgz0YOx48QxCACLjcrW/pub?gid=651494347&single=true&output=csv"
+# URL Google Sheet
+SHEET_URL = "https://docs.google.com/spreadsheets/d/1u6GjCRIb-m42zoZtRn24O0uJhT0f_f6QL9YQfkWOjts/export?format=csv&gid=345129766"
 
-@st.cache_data
+@st.cache_data(ttl=300)
 def load_data():
-    df = pd.read_csv(SHEET_URL)
+    df = pd.read_csv(SHEET_URL, skiprows=2)
+    kolom_A_sampai_P = df.iloc[:, 0:16]
+    df = df.dropna(how='all', subset=kolom_A_sampai_P.columns)
     return df
 
 df = load_data()
 
-# ========== NAMA KOLOM YANG SUDAH DISESUAIKAN ==========
-KOLOM_VENDOR = "NAMA VENDOR"
-KOLOM_NOMINAL = "NILAI INV"
-KOLOM_STATUS = "SISA BELUM TERBAYAR"
+# ========== AMBIL KOLOM ==========
+kolom_yang_diambil = [0, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15]
+df = df.iloc[:, kolom_yang_diambil]
 
-# Fungsi bersihkan angka dari format Rp
+df.columns = [
+    "No IO",
+    "Pelanggan",
+    "Nama Project",
+    "Deskripsi Pekerjaan",
+    "Segment ",
+    "Nilai Invoice",
+    "Pembayaran di",
+    "Diterima Kantor Pusat/Kanwil",
+    "Total Pembayaran",
+    "Sisa Terbayar",
+    "Keterangan Posisi",
+    "TOP Internal"
+]
+
+# ========== FUNGSI ==========
 def clean_rupiah(val):
     if pd.isna(val):
         return 0
-    # Ubah ke string
-    val_str = str(val)
-    # Hapus semua karakter selain digit (0-9)
-    cleaned = re.sub(r'[^0-9]', '', val_str)
-    if cleaned == '':
-        return 0
-    return float(cleaned)
+    cleaned = re.sub(r'[^0-9]', '', str(val))
+    return float(cleaned) if cleaned else 0
 
-# Fungsi tentukan status
 def get_status(row):
-    status_val = str(row[KOLOM_STATUS]).upper().strip()
+    status_val = str(row["Sisa Terbayar"]).upper().strip()
     if status_val == "LUNAS":
         return "Lunas"
     else:
         return "Belum Terbayar"
 
 # Proses data
-df['Nominal_Bersih'] = df[KOLOM_NOMINAL].apply(clean_rupiah)
-df['Status_Kategori'] = df.apply(get_status, axis=1)
+df['Nilai_Invoice_Bersih'] = df["Nilai Invoice"].apply(clean_rupiah)
+df['Keterangan'] = df.apply(get_status, axis=1)
 
-# Hitung metrik
-total_invoice = df['Nominal_Bersih'].sum()
-total_lunas = df[df['Status_Kategori'] == 'Lunas']['Nominal_Bersih'].sum()
-total_belum = df[df['Status_Kategori'] == 'Belum Terbayar']['Nominal_Bersih'].sum()
+# ========== SIDEBAR FILTER ==========
+st.sidebar.header("🎯 Filter Data")
 
-# Tampilkan metrik
+all_customers = df["Pelanggan"].dropna().unique()
+filter_customer = st.sidebar.multiselect(
+    "Nama Customer",
+    options=all_customers,
+    default=[]
+)
+
+filter_status = st.sidebar.selectbox(
+    "Status Pembayaran",
+    options=["Semua", "Lunas", "Belum Terbayar"],
+    index=2
+)
+
+# ========== TERAPKAN FILTER ==========
+df_filter = df.copy()
+
+if filter_customer:
+    df_filter = df_filter[df_filter["Pelanggan"].isin(filter_customer)]
+
+if filter_status == "Lunas":
+    df_filter = df_filter[df_filter['Keterangan'] == "Lunas"]
+elif filter_status == "Belum Terbayar":
+    df_filter = df_filter[df_filter['Keterangan'] == "Belum Terbayar"]
+
+# ========== HITUNG METRIK ==========
+total_nilai = df_filter['Nilai_Invoice_Bersih'].sum()
+total_jumlah = len(df_filter)
+
+lunas_df = df_filter[df_filter['Keterangan'] == "Lunas"]
+lunas_nilai = lunas_df['Nilai_Invoice_Bersih'].sum()
+lunas_jumlah = len(lunas_df)
+
+belum_df = df_filter[df_filter['Keterangan'] == "Belum Terbayar"]
+belum_nilai = belum_df['Nilai_Invoice_Bersih'].sum()
+belum_jumlah = len(belum_df)
+
+# ========== TAMPILKAN 3 CARD ==========
+st.subheader("📊 Ringkasan")
+
 col1, col2, col3 = st.columns(3)
-col1.metric("💰 Total Invoice", f"Rp {total_invoice:,.0f}")
-col2.metric("✅ Lunas", f"Rp {total_lunas:,.0f}")
-col3.metric("⏳ Belum Terbayar", f"Rp {total_belum:,.0f}")
+
+with col1:
+    st.metric("💰 TOTAL INVOICE", f"Rp {total_nilai:,.0f}")
+    st.caption(f"📄 Jumlah: {total_jumlah:,} invoice")
+
+with col2:
+    st.metric("✅ TOTAL LUNAS", f"Rp {lunas_nilai:,.0f}")
+    st.caption(f"📄 Jumlah: {lunas_jumlah:,} invoice")
+
+with col3:
+    st.metric("⏳ TOTAL BELUM BAYAR", f"Rp {belum_nilai:,.0f}")
+    st.caption(f"📄 Jumlah: {belum_jumlah:,} invoice")
 
 st.markdown("---")
 
-# Filter di sidebar
-st.sidebar.header("🎯 Filter")
-filter_status = st.sidebar.multiselect(
-    "Status yang ditampilkan",
-    options=['Lunas', 'Belum Terbayar'],
-    default=['Belum Terbayar']
-)
+# ========== DAFTAR TAGIHAN ==========
+st.subheader("📋 Daftar Tagihan")
 
-df_filter = df[df['Status_Kategori'].isin(filter_status)]
+kolom_tampil = [
+    "No IO",
+    "Pelanggan",
+    "Nama Project",
+    "Deskripsi Pekerjaan",
+    "Segment ",
+    "Nilai Invoice",
+    "Pembayaran di",
+    "Diterima Kantor Pusat/Kanwil",
+    "Total Pembayaran",
+    "Sisa Terbayar",
+    "Keterangan Posisi",
+    "TOP Internal"          # <--- SUDAH DITAMBAHKAN
+]
 
-# Tabel tagihan perlu tindakan
-st.subheader("📋 Daftar Tagihan Perlu Tindakan")
+st.dataframe(df_filter[kolom_tampil], use_container_width=True)
 
-if not df_filter.empty:
-    # Pilih kolom yang akan ditampilkan (tanpa format styling yang error)
-    cols_to_show = [KOLOM_VENDOR, KOLOM_NOMINAL, KOLOM_STATUS, 'Status_Kategori']
-    
-    # Buat dataframe untuk ditampilkan
-    df_display = df_filter[cols_to_show].copy()
-    
-    # Tampilkan tanpa styling (biarkan polos dulu)
-    st.dataframe(df_display, use_container_width=True)
-    
-    # Tombol download
-    csv = df_filter.to_csv(index=False).encode('utf-8')
-    st.download_button(
-        label="📥 Download CSV",
-        data=csv,
-        file_name="tagihan_belum_lunas.csv",
-        mime="text/csv"
-    )
-else:
-    st.success("✨ Semua tagihan sudah lunas!")
+# Tombol download
+csv = df_filter[kolom_tampil].to_csv(index=False).encode('utf-8')
+st.download_button("📥 Download CSV", csv, "data_tagihan.csv", "text/csv")
 
 # ========== GRAFIK ==========
 st.subheader("📊 Visualisasi")
 
-if not df.empty:
-    chart_data = df.groupby('Status_Kategori')['Nominal_Bersih'].sum().reset_index()
-    fig = px.bar(
-        chart_data, 
-        x='Status_Kategori', 
-        y='Nominal_Bersih',
-        title='Total Tagihan per Status',
-        color='Status_Kategori',
+if not df_filter.empty:
+    chart_nilai = df_filter.groupby('Keterangan')['Nilai_Invoice_Bersih'].sum().reset_index()
+    fig_nilai = px.bar(
+        chart_nilai, 
+        x='Keterangan', 
+        y='Nilai_Invoice_Bersih',
+        title='Total Nilai Tagihan per Status',
+        color='Keterangan',
         color_discrete_map={'Lunas':'green', 'Belum Terbayar':'red'},
         text_auto=True
     )
-    fig.update_traces(texttemplate='Rp %{y:,.0f}')
-    st.plotly_chart(fig, use_container_width=True)
-
-# ========== GRAFIK TOP VENDOR ==========
-if not df_filter.empty:
-    st.subheader("🏆 Top 10 Vendor dengan Tagihan Belum Lunas")
-    top_vendor = df_filter.groupby(KOLOM_VENDOR)['Nominal_Bersih'].sum().sort_values(ascending=False).head(10)
+    fig_nilai.update_traces(texttemplate='Rp %{y:,.0f}')
+    st.plotly_chart(fig_nilai, use_container_width=True)
     
-    if not top_vendor.empty:
-        fig2 = px.bar(
-            x=top_vendor.values,
-            y=top_vendor.index,
+    top_customer = df_filter.groupby('Pelanggan')['Nilai_Invoice_Bersih'].sum().sort_values(ascending=False).head(10)
+    if not top_customer.empty:
+        fig_top = px.bar(
+            x=top_customer.values,
+            y=top_customer.index,
             orientation='h',
-            title='Vendor dengan Tagihan Terbanyak',
-            labels={'x': 'Total Tagihan (Rp)', 'y': 'Vendor'}
+            title='🏆 Top 10 Customer dengan Tagihan Terbesar',
+            labels={'x': 'Total Tagihan (Rp)', 'y': 'Customer'}
         )
-        fig2.update_traces(texttemplate='Rp %{x:,.0f}')
-        st.plotly_chart(fig2, use_container_width=True)
+        fig_top.update_traces(texttemplate='Rp %{x:,.0f}')
+        st.plotly_chart(fig_top, use_container_width=True)
 
 st.caption(f"🕒 Terakhir diperbarui: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+st.info("🔄 Dashboard akan refresh otomatis setiap 5 menit untuk mengambil data terbaru dari Google Sheet")
