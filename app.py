@@ -19,9 +19,9 @@ with col_logo:
     try:
         response = requests.get(LOGO_URL)
         logo = Image.open(BytesIO(response.content))
-        st.image(logo, width=120)
+        st.image(logo, width=180)
     except:
-        st.image("https://via.placeholder.com/120x120?text=Logo", width=120)
+        st.image("https://via.placeholder.com/180x180?text=Logo", width=180)
 
 # ========== AUTO REFRESH ==========
 st.markdown("""
