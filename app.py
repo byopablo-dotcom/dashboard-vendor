@@ -54,7 +54,7 @@ df.columns = [
     "Segment ",
     "Nilai Invoice",
     "Pembayaran di",
-    "Diterima Kantor Pusat/Kanwil",
+    "Diterima Kantor Pusat/Kanwil",  # ← KOLOM L (index 7)
     "Total Pembayaran",
     "Sisa Terbayar",
     "Keterangan Posisi",
@@ -86,6 +86,7 @@ filter_customer = st.sidebar.multiselect("Nama Customer", options=all_customers,
 
 filter_status = st.sidebar.selectbox("Status Pembayaran", options=["Semua", "Lunas", "Belum Terbayar"], index=2)
 
+# ========== FILTER URUTAN TANGGAL (BERDASARKAN KOLOM DITERIMA KANTOR PUSAT/KANWIL) ==========
 st.sidebar.subheader("📅 Urutan Tanggal")
 sort_tanggal = st.sidebar.radio(
     "Urutan berdasarkan Diterima Kantor Pusat/Kanwil:",
@@ -104,11 +105,15 @@ if filter_status == "Lunas":
 elif filter_status == "Belum Terbayar":
     df_filter = df_filter[df_filter['Keterangan'] == "Belum Terbayar"]
 
+# ========== URUTKAN BERDASARKAN KOLOM "Diterima Kantor Pusat/Kanwil" ==========
 if "Diterima Kantor Pusat/Kanwil" in df_filter.columns:
+    # Konversi ke datetime
     df_filter["Tanggal_Parse"] = pd.to_datetime(df_filter["Diterima Kantor Pusat/Kanwil"], errors='coerce')
+    
+    # Urutkan
     if sort_tanggal == "Terbaru ke Terlama":
         df_filter = df_filter.sort_values(by="Tanggal_Parse", ascending=False)
-    else:
+    else:  # Terlama ke Terbaru
         df_filter = df_filter.sort_values(by="Tanggal_Parse", ascending=True)
 
 # ========== METRIK ==========
