@@ -34,8 +34,8 @@ def load_data():
     return df
 
 # ========== SIDEBAR ==========
-st.sidebar.header("🔄 Refresh Data")
-if st.sidebar.button("🔄 Refresh Data Sekarang"):
+st.sidebar.header("🔄 Update Data")
+if st.sidebar.button("🔄 Refresh Data"):
     st.cache_data.clear()
     st.rerun()
 st.sidebar.markdown("---")
