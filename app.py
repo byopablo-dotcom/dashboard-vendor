@@ -23,20 +23,22 @@ with col_logo:
     except:
         st.image("https://via.placeholder.com/180x180?text=Logo", width=180)
 
-# ========== AUTO REFRESH ==========
-st.markdown("""
-    <meta http-equiv="refresh" content="300">
-""", unsafe_allow_html=True)
-
 # URL Google Sheet
 SHEET_URL = "https://docs.google.com/spreadsheets/d/1u6GjCRIb-m42zoZtRn24O0uJhT0f_f6QL9YQfkWOjts/export?format=csv&gid=345129766"
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=0)
 def load_data():
     df = pd.read_csv(SHEET_URL, skiprows=2)
     kolom_A_sampai_P = df.iloc[:, 0:16]
     df = df.dropna(how='all', subset=kolom_A_sampai_P.columns)
     return df
+
+# ========== SIDEBAR ==========
+st.sidebar.header("🔄 Refresh Data")
+if st.sidebar.button("🔄 Refresh Data Sekarang"):
+    st.cache_data.clear()
+    st.rerun()
+st.sidebar.markdown("---")
 
 df = load_data()
 
@@ -55,8 +57,8 @@ df.columns = [
     "Diterima Kantor Pusat/Kanwil",
     "Total Pembayaran",
     "Sisa Terbayar",
-    "Keterangan Posisi",   # ← Dulu TOP Internal (isinya seperti SPP Menunggu...)
-    "TOP Internal"         # ← Dulu Keterangan Posisi
+    "Keterangan Posisi",
+    "TOP Internal"
 ]
 
 # ========== FUNGSI ==========
@@ -84,14 +86,30 @@ filter_customer = st.sidebar.multiselect("Nama Customer", options=all_customers,
 
 filter_status = st.sidebar.selectbox("Status Pembayaran", options=["Semua", "Lunas", "Belum Terbayar"], index=2)
 
+st.sidebar.subheader("📅 Urutan Tanggal")
+sort_tanggal = st.sidebar.radio(
+    "Urutan berdasarkan Diterima Kantor Pusat/Kanwil:",
+    options=["Terbaru ke Terlama", "Terlama ke Terbaru"],
+    index=0
+)
+
 # ========== TERAPKAN FILTER ==========
 df_filter = df.copy()
+
 if filter_customer:
     df_filter = df_filter[df_filter["Pelanggan"].isin(filter_customer)]
+
 if filter_status == "Lunas":
     df_filter = df_filter[df_filter['Keterangan'] == "Lunas"]
 elif filter_status == "Belum Terbayar":
     df_filter = df_filter[df_filter['Keterangan'] == "Belum Terbayar"]
+
+if "Diterima Kantor Pusat/Kanwil" in df_filter.columns:
+    df_filter["Tanggal_Parse"] = pd.to_datetime(df_filter["Diterima Kantor Pusat/Kanwil"], errors='coerce')
+    if sort_tanggal == "Terbaru ke Terlama":
+        df_filter = df_filter.sort_values(by="Tanggal_Parse", ascending=False)
+    else:
+        df_filter = df_filter.sort_values(by="Tanggal_Parse", ascending=True)
 
 # ========== METRIK ==========
 total_nilai = df_filter['Nilai_Invoice_Bersih'].sum()
@@ -103,18 +121,84 @@ belum_df = df_filter[df_filter['Keterangan'] == "Belum Terbayar"]
 belum_nilai = belum_df['Nilai_Invoice_Bersih'].sum()
 belum_jumlah = len(belum_df)
 
-# ========== 3 CARD ==========
+# ========== CSS CARD WARNA LOGO ==========
+st.markdown("""
+<style>
+.card-total {
+    background: linear-gradient(135deg, #0033a0 0%, #1a5bbf 50%, #4a8ce0 100%);
+    padding: 20px;
+    border-radius: 12px;
+    color: white;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    margin: 10px 0;
+}
+.card-lunas {
+    background: linear-gradient(135deg, #e87a00 0%, #f5a623 50%, #f7c948 100%);
+    padding: 20px;
+    border-radius: 12px;
+    color: white;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    margin: 10px 0;
+}
+.card-belum {
+    background: linear-gradient(135deg, #c0392b 0%, #e74c3c 50%, #f1948a 100%);
+    padding: 20px;
+    border-radius: 12px;
+    color: white;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    margin: 10px 0;
+}
+.card-label {
+    font-size: 14px;
+    opacity: 0.9;
+    font-weight: 500;
+}
+.card-value {
+    font-size: 28px;
+    font-weight: bold;
+    margin: 8px 0;
+}
+.card-sub {
+    font-size: 14px;
+    opacity: 0.85;
+}
+</style>
+""", unsafe_allow_html=True)
+
+# ========== 3 CARD BERWARNA ==========
 st.subheader("📊 Ringkasan")
 col1, col2, col3 = st.columns(3)
+
 with col1:
-    st.metric("💰 TOTAL INVOICE", f"Rp {total_nilai:,.0f}")
-    st.caption(f"📄 Jumlah: {total_jumlah:,} invoice")
+    st.markdown(f"""
+    <div class="card-total">
+        <div class="card-label">💰 TOTAL INVOICE</div>
+        <div class="card-value">Rp {total_nilai:,.0f}</div>
+        <div class="card-sub">📄 Jumlah: {total_jumlah:,} invoice</div>
+    </div>
+    """, unsafe_allow_html=True)
+
 with col2:
-    st.metric("✅ TOTAL LUNAS", f"Rp {lunas_nilai:,.0f}")
-    st.caption(f"📄 Jumlah: {lunas_jumlah:,} invoice")
+    st.markdown(f"""
+    <div class="card-lunas">
+        <div class="card-label">✅ TOTAL LUNAS</div>
+        <div class="card-value">Rp {lunas_nilai:,.0f}</div>
+        <div class="card-sub">📄 Jumlah: {lunas_jumlah:,} invoice</div>
+    </div>
+    """, unsafe_allow_html=True)
+
 with col3:
-    st.metric("⏳ TOTAL BELUM BAYAR", f"Rp {belum_nilai:,.0f}")
-    st.caption(f"📄 Jumlah: {belum_jumlah:,} invoice")
+    st.markdown(f"""
+    <div class="card-belum">
+        <div class="card-label">⏳ TOTAL BELUM BAYAR</div>
+        <div class="card-value">Rp {belum_nilai:,.0f}</div>
+        <div class="card-sub">📄 Jumlah: {belum_jumlah:,} invoice</div>
+    </div>
+    """, unsafe_allow_html=True)
+
 st.markdown("---")
 
 # ========== DAFTAR TAGIHAN ==========
@@ -130,8 +214,8 @@ kolom_tampil = [
     "Diterima Kantor Pusat/Kanwil",
     "Total Pembayaran",
     "Sisa Terbayar",
-    "Keterangan Posisi",   # ← Menampilkan SPP Menunggu dll
-    "TOP Internal"         # ← Menampilkan data yang sebelumnya
+    "Keterangan Posisi",
+    "TOP Internal"
 ]
 st.dataframe(df_filter[kolom_tampil], use_container_width=True)
 
@@ -151,4 +235,4 @@ if not df_filter.empty:
     st.plotly_chart(fig_nilai, use_container_width=True)
 
 st.caption(f"🕒 Terakhir diperbarui: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-st.info("🔄 Dashboard akan refresh otomatis setiap 5 menit")
+st.info("🔄 Klik tombol 'Refresh Data Sekarang' di sidebar untuk mengambil data terbaru dari Google Sheet")
